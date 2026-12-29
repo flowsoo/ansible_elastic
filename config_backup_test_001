@@ -1,0 +1,148 @@
+---
+- name: Test backup of files from Elasticsearch servers
+  hosts: elasticsearch
+  become: true
+  gather_facts: false
+  serial: 1
+
+  vars:
+    staging_root: /opt/ansible/staging
+    git_repo: /opt/ansible/git-backup
+
+    # Nine individual files to collect
+    backup_files:
+      - /path/to/FILE01
+      - /path/to/FILE02
+      - /path/to/FILE03
+      - /path/to/FILE04
+      - /path/to/FILE05
+      - /path/to/FILE06
+      - /path/to/FILE07
+      - /path/to/FILE08
+      - /path/to/FILE09
+
+    # Directory to collect recursively
+    backup_directory: /config
+
+    server_staging: "{{ staging_root }}/{{ inventory_hostname }}"
+    server_git_directory: "{{ git_repo }}/servers/{{ inventory_hostname }}"
+
+  tasks:
+
+    # --------------------------------------------------
+    # 1. Prepare staging directory on Controller
+    # --------------------------------------------------
+
+    - name: Create staging directory on Controller
+      ansible.builtin.file:
+        path: "{{ server_staging }}"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      become: false
+
+    # --------------------------------------------------
+    # 2. Collect nine individual files
+    # --------------------------------------------------
+
+    - name: Fetch nine individual files
+      ansible.builtin.fetch:
+        src: "{{ item }}"
+        dest: "{{ server_staging }}/files/"
+        flat: true
+        fail_on_missing: true
+      loop: "{{ backup_files }}"
+
+    # --------------------------------------------------
+    # 3. Find all files under /config
+    # --------------------------------------------------
+
+    - name: Find files under config directory
+      ansible.builtin.find:
+        paths: "{{ backup_directory }}"
+        recurse: true
+        hidden: true
+        file_type: file
+      register: config_files
+
+    # --------------------------------------------------
+    # 4. Fetch directory contents
+    # --------------------------------------------------
+
+    - name: Fetch files from config directory
+      ansible.builtin.fetch:
+        src: "{{ item.path }}"
+        dest: "{{ server_staging }}/config/"
+        flat: false
+      loop: "{{ config_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    # --------------------------------------------------
+    # 5. Prepare GitLab working directory
+    # --------------------------------------------------
+
+    - name: Create server directory in Git working copy
+      ansible.builtin.file:
+        path: "{{ server_git_directory }}"
+        state: directory
+        mode: '0750'
+      delegate_to: localhost
+      become: false
+
+    - name: Copy collected files into Git working copy
+      ansible.builtin.copy:
+        src: "{{ server_staging }}/"
+        dest: "{{ server_git_directory }}/"
+        remote_src: false
+      delegate_to: localhost
+      become: false
+
+    # --------------------------------------------------
+    # 6. Git operations on Controller
+    # --------------------------------------------------
+
+    - name: Create server backup branch
+      ansible.builtin.command:
+        cmd: "git switch -c backup/{{ inventory_hostname }}"
+        chdir: "{{ git_repo }}"
+      delegate_to: localhost
+      become: false
+      register: branch_result
+      failed_when:
+        - branch_result.rc != 0
+        - "'already exists' not in branch_result.stderr"
+
+    - name: Stage server backup
+      ansible.builtin.command:
+        cmd: "git add servers/{{ inventory_hostname }}"
+        chdir: "{{ git_repo }}"
+      delegate_to: localhost
+      become: false
+
+    - name: Commit server backup
+      ansible.builtin.command:
+        cmd: "git commit -m 'Backup {{ inventory_hostname }}'"
+        chdir: "{{ git_repo }}"
+      delegate_to: localhost
+      become: false
+      register: commit_result
+      failed_when: commit_result.rc != 0 and 'nothing to commit' not in commit_result.stdout
+
+    - name: Push server backup to GitLab
+      ansible.builtin.command:
+        cmd: "git push -u origin backup/{{ inventory_hostname }}"
+        chdir: "{{ git_repo }}"
+      delegate_to: localhost
+      become: false
+
+    # --------------------------------------------------
+    # 7. Clean up Controller staging files
+    # --------------------------------------------------
+
+    - name: Remove temporary staging files from Controller
+      ansible.builtin.file:
+        path: "{{ server_staging }}"
+        state: absent
+      delegate_to: localhost
+      become: false
