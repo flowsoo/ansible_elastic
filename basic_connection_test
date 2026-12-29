@@ -1,0 +1,8 @@
+read -rsp "GitLab token: " GITLAB_TOKEN
+echo
+
+curl -sS \
+  -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+  "https://YOUR-GITLAB-SERVER/api/v4/projects/YOUR_PROJECT_ID"
+
+unset GITLAB_TOKEN
