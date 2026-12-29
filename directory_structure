@@ -1,0 +1,3 @@
+curl -sS \
+  -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+  "https://YOUR-GITLAB-SERVER/api/v4/projects/YOUR_PROJECT_ID/repository/tree?ref=main" | jq .
