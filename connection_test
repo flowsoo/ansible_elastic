@@ -1,0 +1,15 @@
+read -rsp "GitLab token: " GITLAB_TOKEN
+echo
+
+umask 077
+TOKEN_CONFIG=$(mktemp)
+
+printf 'header = "PRIVATE-TOKEN: %s"\n' "$GITLAB_TOKEN" > "$TOKEN_CONFIG"
+
+curl --config "$TOKEN_CONFIG" \
+  -sS \
+  -w '\nHTTP status: %{http_code}\n' \
+  "https://YOUR-GITLAB-SERVER/api/v4/projects/YOUR_PROJECT_ID"
+
+rm -f "$TOKEN_CONFIG"
+unset GITLAB_TOKEN
