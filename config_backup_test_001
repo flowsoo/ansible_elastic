@@ -6,7 +6,9 @@
   serial: 1
 
   vars:
+  # This is the temporary storage location on the Controller.
     staging_root: /opt/ansible/staging
+  # This is your local Git working copy of the GitLab project  
     git_repo: /opt/ansible/git-backup
 
     # Nine individual files to collect
